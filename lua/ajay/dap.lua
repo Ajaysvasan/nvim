@@ -121,15 +121,12 @@ if ok_dapui then
     },
   })
 
-  -- Auto-open/close DAP UI on session start/end
+  -- Auto-open DAP UI on session start. It is deliberately NOT auto-closed on
+  -- terminate/exit: when the program crashes, the traceback is in the dap-ui
+  -- console, and closing the UI the instant the session ends threw it away
+  -- before it could be read. Close it yourself with <leader>du.
   dap.listeners.after.event_initialized["dapui_config"] = function()
     dapui.open()
-  end
-  dap.listeners.before.event_terminated["dapui_config"] = function()
-    dapui.close()
-  end
-  dap.listeners.before.event_exited["dapui_config"] = function()
-    dapui.close()
   end
 end
 
@@ -212,6 +209,45 @@ if ok_dap_python then
   end
   dap_python.setup(debugpy_path)
   dap_python.test_runner = "pytest"
+
+  -- Plain "file" puts only the script's OWN directory on sys.path, so any
+  -- `import mypkg.x` resolved from the project root fails with
+  -- ModuleNotFoundError. These run from the project root with it on
+  -- PYTHONPATH, which is what `python -m` / an IDE would do.
+  local function project_root()
+    return vim.fs.root(0, { "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", ".git" })
+      or vim.fn.getcwd()
+  end
+  local function project_env()
+    local root = project_root()
+    local existing = os.getenv("PYTHONPATH")
+    return { PYTHONPATH = existing and (root .. ":" .. existing) or root }
+  end
+
+  table.insert(dap.configurations.python, 1, {
+    type = "python",
+    request = "launch",
+    name = "Launch file (project root)",
+    program = "${file}",
+    cwd = project_root,
+    env = project_env,
+    console = "integratedTerminal",
+    justMyCode = false,
+  })
+  table.insert(dap.configurations.python, 2, {
+    type = "python",
+    request = "launch",
+    name = "Launch file as module (python -m)",
+    -- src/pkg/main.py -> pkg.main, relative to the project root
+    module = function()
+      local rel = vim.fs.relpath(project_root(), vim.api.nvim_buf_get_name(0)) or vim.fn.expand("%:t")
+      return (rel:gsub("%.py$", ""):gsub("/__init__$", ""):gsub("/", "."))
+    end,
+    cwd = project_root,
+    env = project_env,
+    console = "integratedTerminal",
+    justMyCode = false,
+  })
 else
   -- Fallback manual Python config if nvim-dap-python isn't installed
   dap.adapters.python = {
