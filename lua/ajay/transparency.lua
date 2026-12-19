@@ -10,8 +10,9 @@
 -- list of groups, which drifts out of date and is undone by the next
 -- `:colorscheme`.
 --
--- It does NOT change your appearance at load time. Transparency starts
--- off; nothing happens until you press <leader>tt.
+-- This module does NOT change your appearance at load time. Transparency
+-- starts off, except in a Hyprland session, where colorscheme.lua's
+-- setup() turns it on (kitty is translucent there).
 
 local M = {}
 

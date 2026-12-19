@@ -94,7 +94,39 @@ function M.reapply()
   return true
 end
 
+--- Is this Neovim on screen in a Hyprland session right now? Inside tmux
+--- our own environment can be stale (the server keeps the environment it
+--- was started in), so ask tmux for the session's XDG_CURRENT_DESKTOP,
+--- which tmux refreshes on every attach (it is in tmux's default
+--- update-environment list).
+--- @return boolean
+local function in_hyprland()
+  local desktop = vim.env.XDG_CURRENT_DESKTOP
+  if vim.env.TMUX then
+    local cmd = { "tmux", "show-environment" }
+    if vim.env.TMUX_PANE then
+      vim.list_extend(cmd, { "-t", vim.env.TMUX_PANE })
+    end
+    table.insert(cmd, "XDG_CURRENT_DESKTOP")
+    local ok, res = pcall(function()
+      return vim.system(cmd, { text = true }):wait(500)
+    end)
+    if ok and res.code == 0 then
+      -- "-XDG_CURRENT_DESKTOP" means the attaching client had it unset.
+      desktop = res.stdout:match("^XDG_CURRENT_DESKTOP=(.-)%s*$")
+    end
+  end
+  return desktop ~= nil and (":" .. desktop .. ":"):find(":Hyprland:", 1, true) ~= nil
+end
+
 function M.setup()
+  -- Inside Hyprland, kitty is translucent and blurred, so start with the
+  -- <leader>tt transparency on there. Elsewhere (KDE, TTY) it stays off.
+  -- An explicit vim.g.transparent_background set earlier wins, and
+  -- <leader>tt still toggles either way.
+  if vim.g.transparent_background == nil then
+    vim.g.transparent_background = in_hyprland()
+  end
   M.reapply()
 end
 
